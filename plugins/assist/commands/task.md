@@ -53,7 +53,7 @@ If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whe
 - If `worktree` is set: when the current directory is in `repository`, check that `worktree` is in `git worktree list` (if not, tell the owner and stop) and switch into it with the `EnterWorktree` tool (`path`); when the current directory is in `worktree`, stay. Anywhere else, tell the owner and stop.
 - Without a worktree, `repository` is the current directory's main checkout.
 
-Then check the fields its `phase` has set against git: from `approved` on, `base` is a commit; from `implementation` on, `branch` exists, contains `base` and is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase`; at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the worktree step's install (step 1.4).
+Then check the fields that are set against git: `base`, once set, is a commit (without a worktree it is set only in step 3, so at `phase: approved` it may still be `-`); `branch`, once set, exists and contains `base`; from `implementation` on, `branch` is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase`, with two exceptions: at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the worktree step's install (step 1.4); at `phase: approved` with `branch` set, step 3 has created it, so check it out and continue from step 3.4.
 
 ## 1. Contract and baseline
 
