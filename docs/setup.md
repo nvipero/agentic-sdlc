@@ -207,7 +207,7 @@ Claude Code loads the plugin when a session starts, so after the PR is merged an
 
 ## Using the roles in an existing repository
 
-The `assist` plugin (`plugins/assist/`) brings the roles to a repository that is not a factory project, without the pipeline: `/assist:task <issue, description or plan file>` researches and writes a plan that a reviewer checks before you see it, and after your approval an implementer writes tests first and the code, and a reviewer in its own context checks the diff against the plan. It ends with the task branch pushed and its pull request open for you to read; it never merges. The repository's own `CLAUDE.md`, README, test commands and CI are the contract, and nothing of the factory's is written into it: the approved plan and the run's state live in `~/.assist/<repo>/<slug>.md`, and `/assist:task` with that file resumes an interrupted run.
+The `assist` plugin (`plugins/assist/`) brings the roles to a repository that is not a factory project, without the pipeline: `/assist:task [--worktree] <issue, description or plan file>` researches and writes a plan that a reviewer checks before you see it, and after your approval an implementer writes tests first and the code, and a reviewer in its own context checks the diff against the plan. It ends with the task branch pushed and its pull request open for you to read; it never merges. The repository's own `CLAUDE.md`, README, test commands and CI are the contract, and nothing of the factory's is written into it: the approved plan and the run's state live in `~/.assist/<repo>/<slug>.md`, and `/assist:task` with that file resumes an interrupted run.
 
 It runs on the host with your permissions, without the container, guards or gates ([risks](risks.md#assist-plugin)). Use it only in repositories where agent use is agreed.
 
@@ -228,6 +228,15 @@ tmp="$(mktemp)" && jq --arg dir "$HOME/.assist" '.permissions.additionalDirector
 The plugin loads in place from the clone, so it is whatever the clone has checked out: a change takes effect at the next session start (or `/reload-plugins`) after you pull, and switching branches in the clone switches the plugin too. The marketplace is registered by absolute path: if the clone moves, run `claude plugin marketplace remove agentic-sdlc` and the two commands above again.
 
 The implementer edits files and runs tests and git. Auto mode runs that without a prompt per step; accept-edits mode still asks for every test run and commit. Your deny and ask rules still apply to the subagents. In auto mode the session pushes the task branch without asking; the changes reach the default branch only through a pull request you merge. Plugin agents cannot set their own permission mode, hooks or MCP servers.
+
+### Several tasks in parallel
+
+`/assist:task --worktree <issue or description>` runs the task in its own git worktree, `~/.assist/<repo>/worktrees/<slug>`, instead of in your checkout. Start one session per task in the repository's main checkout; your own checkout stays free and its uncommitted work does not matter. The worktree branches from the same place as without the option (`origin/<default>`, or your current branch), and the task branch is created there after you approve the plan.
+
+- Claude Code asks you once per task (and on resume) to approve switching into the worktree, because it is outside the repository. Permission rules cannot silence that prompt.
+- A worktree has no ignored files and no installed dependencies. The command runs the repository's frozen install, and copies the ignored files listed in the repository's `.worktreeinclude` or in your own `~/.assist/<repo>/worktreeinclude` (gitignore syntax, for example `.env`). When a baseline needs a file that is not listed, you copy it into the worktree and the command asks whether to add it to your list for later tasks.
+- Tasks whose tests use shared resources (fixed ports, a local database, Docker containers) can collide when they run at the same time. The command cannot detect that; run such tasks one after another.
+- Removing the worktree after the merge is yours, from the main checkout: `git worktree remove ~/.assist/<repo>/worktrees/<slug>` and `git branch -d <branch>` (`-D` after a squash or rebase merge). The command prints both at the end.
 
 ## Renewing protections
 
