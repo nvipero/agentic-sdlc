@@ -1,6 +1,6 @@
 ---
 description: Take one task in this repository through research, a plan the owner approves, tests and implementation, and an independent review, to a diff ready for the owner.
-argument-hint: "<issue | description | plan file to resume>"
+argument-hint: "[--worktree] <issue | description> | <plan file to resume>"
 disable-model-invocation: true
 ---
 
@@ -10,10 +10,12 @@ You orchestrate one task in the current repository: $ARGUMENTS. You research and
 
 If `$ARGUMENTS` is empty, say how to call the command and stop.
 
+With `--worktree`, the task runs in its own git worktree outside the repository, so the owner can run several tasks of one repository at once, one session each, and keep working in their own checkout. Without it, the task runs in the current checkout.
+
 ## Ground rules
 
 - **The repository's own conventions are the contract.** Its `CLAUDE.md` / `AGENTS.md`, README, contributing guide, test and lint commands, CI and commit history decide how the work is done. This command adds nothing to the repository but the task's own commits: no plan, research or state files, no trailers of its own.
-- **Roles:** `assist:implementer` and `assist:reviewer` are subagents; start each with the Agent tool. They never talk to each other or to the owner: you pass each one its task, and each returns a block. The reviewer never sees the implementer's reasoning, only the plan, the diff, the commits and the implementer's stated choices and uncertainties.
+- **Roles:** `assist:implementer` and `assist:reviewer` are subagents; start each with the Agent tool. They never talk to each other or to the owner: you pass each one its task, and each returns a block. The reviewer never sees the implementer's reasoning, only the plan, the diff, the commits and the implementer's stated choices and uncertainties. Tell each role at start the working tree's path (`git rev-parse --show-toplevel` where the task runs: the worktree with `--worktree`) and that every file it reads or edits is under it; `repository` in `State` may be another checkout.
 - **Languages:** speak with the owner in the language they use with you, and write the plan in it. Pass both languages to the roles: code, tests, comments, commit messages, review findings and the pull request description follow the repository's language (from its docs and commit history).
 - **Sources:** anything version-dependent or about a library comes from its documentation or the code in the repository, not from memory. Every claim in the plan carries its source; a guess is written as an assumption.
 - **Web searches** name libraries, versions and error messages only: never the client's or the product's name, domains, identifiers, data or code.
@@ -22,15 +24,17 @@ If `$ARGUMENTS` is empty, say how to call the command and stop.
 
 ## Plan file
 
-`~/.assist/<repo>/<slug>.md`, where `<repo>` is the repository directory's name and `<slug>` 2–5 lowercase words from the task. It is outside the repository, so nothing of it reaches the client; `docs/setup.md` in the factory adds the directory to the owner's permissions once. Measurement scripts and their raw output go in the same directory. The implementer appends one line per step to a `## Progress` section just before `## State`, so the owner can follow a long run with `tail -f <plan file>`. The file ends with:
+`~/.assist/<repo>/<slug>.md`, where `<repo>` is the directory name of the repository's main checkout (the first entry of `git worktree list --porcelain`, so a session started in a linked worktree finds the same directory) and `<slug>` 2–5 lowercase words from the task. It is outside the repository, so nothing of it reaches the client; `docs/setup.md` in the factory adds the directory to the owner's permissions once. Measurement scripts and their raw output go in the same directory. The implementer appends one line per step to a `## Progress` section just before `## State`, so the owner can follow a long run with `tail -f <plan file>`. The file ends with:
 
 ```
 ## State
 
 phase: plan | measure | approved | implementation | review | done | stopped
-repository: <absolute path>
+repository: <absolute path of the main checkout>
+worktree: <absolute path or ->
 started: <date and time>   approved: <date and time or ->   done: <date and time or ->
 base: <full sha or ->
+base branch: <the branch the task branches from and its pull request targets, or ->
 branch: <name or ->
 reviewed: <short sha or ->
 round: <reviews started, 0 before the first>
@@ -44,16 +48,35 @@ decisions:
 
 ## 0. Resume
 
-If `$ARGUMENTS` is a path to an existing plan file, read it and check the fields its `phase` has set against git: `repository` is the current directory; from `approved` on, `base` is a commit; from `implementation` on, `branch` exists and contains `base`; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase`.
+If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree, and a `--worktree` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, and its `base branch` is found the way step 3 finds it.
+
+- If `worktree` is set: when the current directory is in `repository`, check that `worktree` is in `git worktree list` (if not, tell the owner and stop) and switch into it with the `EnterWorktree` tool (`path`); when the current directory is in `worktree`, stay. Anywhere else, tell the owner and stop.
+- Without a worktree, `repository` is the current directory's main checkout.
+
+Then check the fields its `phase` has set against git: from `approved` on, `base` is a commit; from `implementation` on, `branch` exists, contains `base` and is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase`; at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the worktree step's install (step 1.4).
 
 ## 1. Contract and baseline
 
-1. Read the task: with `gh issue view` if it is a GitHub issue in this repository; otherwise use the description the owner gave (from another tracker, they paste it).
-2. Read the contract: `CLAUDE.md` / `AGENTS.md` at the root and on the way down to the code the task touches, README, contributing guide, the CI workflows, the test and lint commands (package scripts, Makefile, pyproject and the like) of the package or packages the task touches, and the branch and commit conventions from `git log --oneline -20`.
-3. Record the baseline: run those test and lint commands once on the current branch. Write down each command verbatim with the directory it runs in, and its result: passing, failing (which tests), or cannot run on this machine (and why). If no tests exist, the baseline is `none`.
-4. Create the plan file with the task, the baseline and `State` (`phase: plan`, `started`).
+1. Read the task: with `gh issue view` if it is a GitHub issue in this repository; otherwise use the description the owner gave (from another tracker, they paste it). Choose the slug.
+2. With `--worktree`, set up the worktree now (below). The rest of the task runs in it.
+3. Read the contract: `CLAUDE.md` / `AGENTS.md` at the root and on the way down to the code the task touches, README, contributing guide, the CI workflows, the test and lint commands (package scripts, Makefile, pyproject and the like) of the package or packages the task touches, and the branch and commit conventions from `git log --oneline -20`.
+4. Record the baseline. With a worktree, first install the dependencies with the repository's frozen install (for example `npm ci`, `pnpm install --frozen-lockfile`, `uv sync --locked`, or the repository's documented equivalent). Run the test and lint commands once on the current branch (with a worktree, at `base`). With a worktree, `git status --porcelain` must be empty afterwards; a tracked file changed by the install or the baseline goes to the owner. When the baseline needs an ignored file that is not in the worktree (such as `.env`), the owner copies it into the worktree, and you ask whether to add it to `~/.assist/<repo>/worktreeinclude` for later tasks. Write down each command verbatim with the directory it runs in, and its result: passing, failing (which tests), or cannot run on this machine (and why). If no tests exist, the baseline is `none`.
+5. Create the plan file with the task, the baseline and `State` (`phase: plan`, `started`), or, with a worktree, add the baseline to the one the worktree step created. Stop if a new plan file's path already exists: tell the owner to resume with it or to give another description.
 
 Tell the owner the baseline in one or two lines before the plan. A suite that cannot run here is a question now, not at implementation.
+
+### Worktree
+
+Steps 1–5 run in the main checkout, before the switch in step 6: once the session is in the worktree, Claude Code blocks commands aimed at the main checkout.
+
+1. Find the main checkout `<main>`: the first entry of `git worktree list --porcelain`. Stop and tell the owner if it is `bare`, if `git rev-parse --show-superproject-working-tree` prints a path (a submodule), if the current directory is not in `<main>` (start the session in the main checkout), or if HEAD is detached.
+2. Find the base: `git fetch`; find the default branch as step 3 does; on it, `origin/<default>`; on another branch, that branch, and tell the owner in one line that uncommitted work in their checkout is not in the worktree. Record `base` (full sha) and `base branch`.
+3. Stop if `~/.assist/<repo>/worktrees/<slug>` or `~/.assist/<repo>/<slug>.md` exists, and tell the owner to resume with that plan file or give another description. Then `git worktree add --detach ~/.assist/<repo>/worktrees/<slug> <base>`. The branch is created in step 3, after the plan, by the repository's convention.
+4. Copy the ignored files the tests need, from the lists that exist: the repository's `.worktreeinclude` and the owner's `~/.assist/<repo>/worktreeinclude` (gitignore syntax; a leading `/` anchors a pattern at the root). For each list, with absolute paths: `git -C <main> ls-files -z --others --ignored --exclude-from=<list> | git -C <main> check-ignore -z --stdin | rsync -a --from0 --files-from=- <main>/ <worktree>/` (only files that are also ignored by the repository are copied).
+5. Create the plan file with the task (issue link or the owner's description, verbatim) and `State`: `phase: plan`, `started`, `repository`, `worktree`, `base`, `base branch`.
+6. Switch into the worktree with the `EnterWorktree` tool (`path`). Claude Code asks the owner to approve it, because the path is outside `.claude/worktrees/`. If the owner declines, stop: they resume later with the plan file.
+
+The install and the baseline follow in step 1.4.
 
 ## 2. Research and plan
 
@@ -83,25 +106,25 @@ Goal: <one or two sentences>
 ```
 
 - **No tests in the repository** (baseline `none`): ask one question. Add a test framework (a new dev dependency the client sees in the diff), or no automated tests and a manual check per criterion that the owner runs and the pull request description lists.
-- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the repository root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
+- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the working tree's root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
 
 ### Plan review
 
-Before the owner sees the plan, start `assist:reviewer` with the gate `plan`, the plan file's path, the task as the owner gave it, and the round (1, or 2 for the one re-review). Revise the plan for each blocking finding, or note why not; review again at most once. Record the findings and your responses under `open findings` (ids `P<round>-<n>`).
+Before the owner sees the plan, start `assist:reviewer` with the gate `plan`, the plan file's path, the working tree's path, the task as the owner gave it, and the round (1, or 2 for the one re-review). Revise the plan for each blocking finding, or note why not; review again at most once. Record the findings and your responses under `open findings` (ids `P<round>-<n>`).
 
 Show the plan to the owner with a short section on what the review found and what changed, and change the plan until they approve it. Then set `phase: approved` and `approved`.
 
 ## 3. Branch
 
 1. Stop unless `git status --porcelain` is empty. Tell the owner which files are in the way: they commit, stash or ignore their own work first.
-2. Find the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD`; if that fails, `git remote set-head origin -a` and try again. If the current branch is the default branch, `git fetch` and branch from `origin/<default>`. Otherwise branch from the current branch, and tell the owner.
-3. Name the branch by the repository's convention; if it has none, `feat/<slug>` or `fix/<slug>`.
-4. Record `base` (the full sha you branched from) and `branch` in `State`.
-5. Tell the owner: the implementer edits files and runs tests and git. Auto mode runs that without a prompt per step; accept-edits mode still asks for every test run and commit. Their deny and ask rules still apply to subagents.
+2. Without a worktree: find the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD`; if that fails, `git remote set-head origin -a` and try again. If the current branch is the default branch, `git fetch` and branch from `origin/<default>`. Otherwise branch from the current branch, and tell the owner. Record `base` (the full sha you branched from) and `base branch`.
+   With a worktree: `base` is already checked out. `git fetch`, and if `origin/<base branch>` has moved past `base`, tell the owner in one line; moving the base is their decision. If they move it: `git switch --detach origin/<base branch>`, record the new `base`, and run the baseline again. If `origin/<base branch>` does not exist (a branch that was never pushed), tell the owner: the pull request in step 6 needs it pushed.
+3. Name the branch by the repository's convention; if it has none, `feat/<slug>` or `fix/<slug>`. Create it with `git switch -c <branch> <base>` (the sha), and record it in `State`.
+4. Tell the owner: the implementer edits files and runs tests and git. Auto mode runs that without a prompt per step; accept-edits mode still asks for every test run and commit. Their deny and ask rules still apply to subagents.
 
 ## 4. Implementation
 
-Start `assist:implementer` with: the plan file's path, the base sha, the branch, the task `implement`, and both languages. Set `phase: implementation` and count the run in `implementer runs`.
+Start `assist:implementer` with: the plan file's path, the working tree's path, the base sha, the branch, the task `implement`, and both languages. Set `phase: implementation` and count the run in `implementer runs`.
 
 - `blocked`: record it in `State` (`phase: stopped`), tell the owner the reason, and stop. Continue only from the owner's decision, which goes into `decisions`.
 - `implemented` or `fixed`: run the checks.
@@ -118,7 +141,7 @@ If a check fails and it is the code, start the implementer with the task `fix` a
 
 ## 5. Review
 
-Start `assist:reviewer` with the gate `implementation`: the plan file's path, the round, both languages, your check results, the implementer's `choices` and `uncertain`, the commits (`git log --format='%h %s%n%b' <base>..HEAD`), and the diff `git diff <base>...HEAD -- . ':(exclude)*.lock' ':(exclude)*-lock.json' ':(exclude)*-lock.yaml'` (exclude the repository's other lock and generated files too). From round 2 on, also the previous findings, the implementer's responses, and the diff since `reviewed`.
+Start `assist:reviewer` with the gate `implementation`: the plan file's path, the working tree's path, the round, both languages, your check results, the implementer's `choices` and `uncertain`, the commits (`git log --format='%h %s%n%b' <base>..HEAD`), and the diff `git diff <base>...HEAD -- . ':(exclude)*.lock' ':(exclude)*-lock.json' ':(exclude)*-lock.yaml'` (exclude the repository's other lock and generated files too). From round 2 on, also the previous findings, the implementer's responses, and the diff since `reviewed`.
 
 Before starting it, raise `round` by one and set `phase: review`. After it returns, set `reviewed` to `git rev-parse --short HEAD` and put the findings into `open findings`.
 
@@ -135,5 +158,6 @@ Set `phase: done` and `done`, and give the owner:
 2. The reviewer's "Where to look".
 3. The implementer's choices and uncertainties, and the non-blocking findings, one line each.
 4. The link to the pull request.
+5. With a worktree: its path, and that removing it after the merge is theirs, from the main checkout outside this session: `git worktree remove <worktree>` (it deletes the copied ignored files too) and `git branch -d <branch>` (`-D` after a squash or rebase merge). Never remove it yourself.
 
-Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), with the tool the repository uses and against the branch you branched from. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
+Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
