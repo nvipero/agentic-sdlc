@@ -15,7 +15,7 @@ With `--worktree`, the task runs in its own git worktree outside the repository,
 ## Ground rules
 
 - **The repository's own conventions are the contract.** Its `CLAUDE.md` / `AGENTS.md`, README, contributing guide, test and lint commands, CI and commit history decide how the work is done. This command adds nothing to the repository but the task's own commits: no plan, research or state files, no trailers of its own.
-- **Roles:** `assist:implementer` and `assist:reviewer` are subagents; start each with the Agent tool. They never talk to each other or to the owner: you pass each one its task, and each returns a block. The reviewer never sees the implementer's reasoning, only the plan, the diff, the commits and the implementer's stated choices and uncertainties. Tell each role at start the working tree's path (`git rev-parse --show-toplevel` where the task runs: the worktree with `--worktree`) and that every file it reads or edits is under it; `repository` in `State` may be another checkout.
+- **Roles:** `assist:implementer` and `assist:reviewer` are subagents; start each with the Agent tool. They never talk to each other or to the owner: you pass each one its task, and each returns a block. The reviewer never sees the implementer's reasoning, only the plan, the diff, the commits and the implementer's stated choices and uncertainties. Tell each role at start the working tree's path (`git rev-parse --show-toplevel` where the task runs: the worktree with `--worktree`) and that every file it reads or edits is under it; `repository` in `State` may be another checkout. Before starting a role, `cd` to that path: a role starts in your current directory, and a search without a path looks there, not in the code.
 - **Languages:** speak with the owner in the language they use with you, and write the plan in it. Pass both languages to the roles: code, tests, comments, commit messages, review findings and the pull request description follow the repository's language (from its docs and commit history).
 - **Sources:** anything version-dependent or about a library comes from its documentation or the code in the repository, not from memory. Every claim in the plan carries its source; a guess is written as an assumption.
 - **Web searches** name libraries, versions and error messages only: never the client's or the product's name, domains, identifiers, data or code.
@@ -76,7 +76,7 @@ Steps 1–5 run in the main checkout, before the switch in step 6: once the sess
 5. Create the plan file with the task (issue link or the owner's description, verbatim) and `State`: `phase: plan`, `started`, `repository`, `worktree`, `base`, `base branch`.
 6. Switch into the worktree with the `EnterWorktree` tool (`path`). Claude Code asks the owner to approve it, because the path is outside `.claude/worktrees/`. If the owner declines, stop: they resume later with the plan file.
 
-The install and the baseline follow in step 1.4.
+The install and the baseline follow in step 1.4. In the worktree, run commands from its root or with paths relative to it, and never `cd` to a path computed at runtime (such as `cd "$(git rev-parse --show-toplevel)"`) before git: Claude Code's isolation refuses a git command whose target it cannot read from the command.
 
 ## 2. Research and plan
 
@@ -106,7 +106,7 @@ Goal: <one or two sentences>
 ```
 
 - **No tests in the repository** (baseline `none`): ask one question. Add a test framework (a new dev dependency the client sees in the diff), or no automated tests and a manual check per criterion that the owner runs and the pull request description lists.
-- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the working tree's root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
+- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the working tree's root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. When the measurement needs another version of the code (such as `base` for a before and after), check it out with `git worktree add --detach ~/.assist/<repo>/worktrees/<slug>-<version> <commit>`, with `<version>` a short word such as `base`, and nowhere else. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
 
 ### Plan review
 
@@ -158,6 +158,6 @@ Set `phase: done` and `done`, and give the owner:
 2. The reviewer's "Where to look".
 3. The implementer's choices and uncertainties, and the non-blocking findings, one line each.
 4. The link to the pull request.
-5. With a worktree: its path, and that removing it after the merge is theirs, from the main checkout outside this session: `git worktree remove <worktree>` (it deletes the copied ignored files too) and `git branch -d <branch>` (`-D` after a squash or rebase merge). Never remove it yourself.
+5. Every worktree the task made (from `git worktree list`: the task's own, `~/.assist/<repo>/worktrees/<slug>`, and its measurement worktrees, `<slug>-<version>` beside it), and that removing them after the merge is theirs, from the main checkout outside this session: `git worktree remove <path>` for each (it deletes the copied ignored files too) and, with a task worktree, `git branch -d <branch>` (`-D` after a squash or rebase merge). Never remove them yourself.
 
 Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Follow the repository's PR template if it has one. Never merge: merging is the owner's.

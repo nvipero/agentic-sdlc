@@ -243,7 +243,7 @@ The implementer edits files and runs tests and git. Auto mode runs that without 
 - Claude Code asks you once per task (and on resume) to approve switching into the worktree, because it is outside the repository. Permission rules cannot silence that prompt.
 - A worktree has no ignored files and no installed dependencies. The command runs the repository's frozen install, and copies the ignored files listed in the repository's `.worktreeinclude` or in your own `~/.assist/<repo>/worktreeinclude` (gitignore syntax, for example `.env`). When a baseline needs a file that is not listed, you copy it into the worktree and the command asks whether to add it to your list for later tasks.
 - Tasks whose tests use shared resources (fixed ports, a local database, Docker containers) can collide when they run at the same time. The command cannot detect that; run such tasks one after another.
-- Removing the worktree after the merge is yours, from the main checkout: `git worktree remove ~/.assist/<repo>/worktrees/<slug>` and `git branch -d <branch>` (`-D` after a squash or rebase merge). The command prints both at the end.
+- Removing the worktree after the merge is yours, from the main checkout: `git worktree remove ~/.assist/<repo>/worktrees/<slug>` and `git branch -d <branch>` (`-D` after a squash or rebase merge). A measurement that compares code versions adds detached worktrees beside it, `<slug>-<version>` (with or without `--worktree`); remove those too. The command prints every one at the end.
 
 ## Renewing protections
 
