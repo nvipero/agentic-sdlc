@@ -225,7 +225,14 @@ mkdir -p ~/.assist
 tmp="$(mktemp)" && jq --arg dir "$HOME/.assist" '.permissions.additionalDirectories = ((.permissions.additionalDirectories // []) + [$dir] | unique)' ~/.claude/settings.json > "$tmp" && mv "$tmp" ~/.claude/settings.json
 ```
 
-The plugin loads in place from the clone, so it is whatever the clone has checked out: a change takes effect at the next session start (or `/reload-plugins`) after you pull, and switching branches in the clone switches the plugin too. The marketplace is registered by absolute path: if the clone moves, run `claude plugin marketplace remove agentic-sdlc` and the two commands above again.
+The session pushes and fetches on its own, so git must not stop for a prompt. If your git reaches GitHub over SSH with a key that needs unlocking (such as a 1Password key behind a fingerprint), a run waits on that prompt while you are away. Route git in Claude Code sessions over HTTPS with `gh`'s token instead; your own terminal keeps SSH. This needs `gh auth login` with the `repo` and `workflow` scopes, and the setting takes effect in new sessions:
+
+```sh
+gh auth setup-git
+tmp="$(mktemp)" && jq '.env = ((.env // {}) + {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "url.https://github.com/.insteadOf", "GIT_CONFIG_VALUE_0": "git@github.com:", "GIT_CONFIG_KEY_1": "url.https://github.com/.insteadOf", "GIT_CONFIG_VALUE_1": "ssh://git@github.com/"})' ~/.claude/settings.json > "$tmp" && mv "$tmp" ~/.claude/settings.json
+```
+
+The plugin loads in place from the clone, so it is whatever the clone has checked out: a change takes effect at the next session start (or `/reload-plugins`) after you pull, and switching branches in the clone switches the plugin too. The marketplace is registered by absolute path: if the clone moves, run `claude plugin marketplace remove agentic-sdlc` and the two install commands above again.
 
 The implementer edits files and runs tests and git. Auto mode runs that without a prompt per step; accept-edits mode still asks for every test run and commit. Your deny and ask rules still apply to the subagents. In auto mode the session pushes the task branch without asking; the changes reach the default branch only through a pull request you merge. Plugin agents cannot set their own permission mode, hooks or MCP servers.
 
