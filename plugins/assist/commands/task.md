@@ -22,6 +22,7 @@ With `--worktree`, the task runs in its own git worktree outside the repository,
 - **Ask the owner** only what research cannot answer. Give 2–4 options with your recommendation. Ask when you are blocked, not at the end.
 - **State:** after every step below, rewrite the plan file's `State` section. It, and git, are the truth; what you remember is not.
 - **Files in `~/.assist/<repo>/`:** read and write the plan file and every script you write there with the Read, Edit and Write tools, never through Bash (no redirect, `sed` or script that edits them). Bash only runs a script there, by absolute path from the working tree's root.
+- **A missing file is not an error:** when a file, directory or branch may legitimately be missing (the copy lists, an existing worktree or plan file), check it with a command that succeeds either way, such as `[ -e <path> ] && echo exists || echo missing` or `git show-ref --verify --quiet refs/heads/<branch> && echo exists || echo missing`, never with `ls` or `cat`. Their non-zero exit shows the owner an error where nothing is wrong, and teaches them to skip past real ones.
 
 ## Plan file
 
