@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /assist:task
 
-You orchestrate one task in the current repository: $ARGUMENTS. You research and write the plan with the owner, start the implementer and the reviewer, run the checks, and keep the plan file's `State` current. You never write the task's code or tests yourself, push only the task branch, open its pull request when the task is done, and never merge.
+You orchestrate one task in the current repository: $ARGUMENTS. You research and write the plan with the owner, start the implementer and the reviewer, run the checks, and keep the plan file's `State` current. You never write the task's code or tests yourself, push only the task branch, open its pull request when the task is done, and never merge. After the owner has merged it, you remove the task's worktrees and its local branch.
 
 If `$ARGUMENTS` is empty, say how to call the command and stop.
 
@@ -30,13 +30,15 @@ With `--worktree`, the task runs in its own git worktree outside the repository,
 ```
 ## State
 
-phase: plan | measure | approved | implementation | review | done | stopped
+phase: plan | measure | approved | implementation | review | done | cleaned | stopped
 repository: <absolute path of the main checkout>
 worktree: <absolute path or ->
 started: <date and time>   approved: <date and time or ->   done: <date and time or ->
 base: <full sha or ->
 base branch: <the branch the task branches from and its pull request targets, or ->
 branch: <name or ->
+pull request: <url or ->
+measurement worktrees: <absolute paths or ->
 reviewed: <short sha or ->
 round: <reviews started, 0 before the first>
 implementer runs: <n>
@@ -51,14 +53,15 @@ decisions:
 
 If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree, and a `--worktree` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, and its `base branch` is found the way step 3 finds it.
 
+- At `phase: done`, first check the pull request as step 7.1 does. If it is merged, stay where you are and go to step 7, without the checks below. If not, tell the owner it is still open and resume as below.
 - If `worktree` is set: when the current directory is in `repository`, check that `worktree` is in `git worktree list` (if not, tell the owner and stop) and switch into it with the `EnterWorktree` tool (`path`); when the current directory is in `worktree`, stay. Anywhere else, tell the owner and stop.
 - Without a worktree, `repository` is the current directory's main checkout.
 
-Then check the fields that are set against git: `base`, once set, is a commit (without a worktree it is set only in step 3, so at `phase: approved` it may still be `-`); `branch`, once set, exists and contains `base`; from `implementation` on, `branch` is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase`, with two exceptions: at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the worktree step's install (step 1.4); at `phase: approved` with `branch` set, step 3 has created it, so check it out and continue from step 3.4.
+Then check the fields that are set against git: `base`, once set, is a commit (without a worktree it is set only in step 3, so at `phase: approved` it may still be `-`); `branch`, once set, exists and contains `base`; from `implementation` on, `branch` is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase` (at `cleaned`, tell the owner the task is finished and stop), with two exceptions: at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the worktree step's install (step 1.4); at `phase: approved` with `branch` set, step 3 has created it, so check it out and continue from step 3.4.
 
 ## 1. Contract and baseline
 
-1. Read the task: with `gh issue view` if it is a GitHub issue in this repository; otherwise use the description the owner gave (from another tracker, they paste it). Choose the slug.
+1. If the current directory is under `~/.assist/`, stop: the session is still in an earlier task's worktree (`/clear` does not leave it). Tell the owner to clean it up once its pull request is merged, by running `/assist:task` with that task's plan file, or to start a new session in the main checkout. Read the task: with `gh issue view` if it is a GitHub issue in this repository; otherwise use the description the owner gave (from another tracker, they paste it). Choose the slug.
 2. With `--worktree`, set up the worktree now (below). The rest of the task runs in it.
 3. Read the contract: `CLAUDE.md` / `AGENTS.md` at the root and on the way down to the code the task touches, README, contributing guide, the CI workflows, the test and lint commands (package scripts, Makefile, pyproject and the like) of the package or packages the task touches, and the branch and commit conventions from `git log --oneline -20`.
 4. Record the baseline. With a worktree, first install the dependencies with the repository's frozen install (for example `npm ci`, `pnpm install --frozen-lockfile`, `uv sync --locked`, or the repository's documented equivalent). Run the test and lint commands once on the current branch (with a worktree, at `base`). With a worktree, `git status --porcelain` must be empty afterwards; a tracked file changed by the install or the baseline goes to the owner. When the baseline needs an ignored file that is not in the worktree (such as `.env`), the owner copies it into the worktree, and you ask whether to add it to `~/.assist/<repo>/worktreeinclude` for later tasks. Write down each command verbatim with the directory it runs in, and its result: passing, failing (which tests), or cannot run on this machine (and why). If no tests exist, the baseline is `none`.
@@ -107,7 +110,7 @@ Goal: <one or two sentences>
 ```
 
 - **No tests in the repository** (baseline `none`): ask one question. Add a test framework (a new dev dependency the client sees in the diff), or no automated tests and a manual check per criterion that the owner runs and the pull request description lists.
-- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the working tree's root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. When the measurement needs another version of the code (such as `base` for a before and after), check it out with `git worktree add --detach ~/.assist/<repo>/worktrees/<slug>-<version> <commit>`, with `<version>` a short word such as `base`, and nowhere else. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
+- **Measure first:** when the right values (thresholds, limits, choices) depend on data, say so in the plan, agree with the owner what is measured and on which data, and set `phase: measure`. Write the script in the plan file's directory and run it from the working tree's root with the repository's own interpreter and environment (for example `uv run python <path>` or `pnpm exec tsx <path>`). Use only the data the owner names. Raw output stays next to the script; the summary goes into `## Measurement`. When the measurement needs another version of the code (such as `base` for a before and after), check it out with `git worktree add --detach ~/.assist/<repo>/worktrees/<slug>-<version> <commit>`, with `<version>` a short word such as `base`, and nowhere else, and add its path to `measurement worktrees` in `State`. Fix the criteria only after the owner has seen the result. Nothing from the measurement is committed unless the plan says so.
 
 ### Plan review
 
@@ -159,6 +162,17 @@ Set `phase: done` and `done`, and give the owner:
 2. The reviewer's "Where to look".
 3. The implementer's choices and uncertainties, and the non-blocking findings, one line each.
 4. The link to the pull request.
-5. Every worktree the task made (from `git worktree list`: the task's own, `~/.assist/<repo>/worktrees/<slug>`, and its measurement worktrees, `<slug>-<version>` beside it), and that removing them after the merge is theirs, from the main checkout outside this session: `git worktree remove <path>` for each (it deletes the copied ignored files too) and, with a task worktree, `git branch -d <branch>` (`-D` after a squash or rebase merge). Never remove them yourself.
+5. Every worktree the task made (from `git worktree list`: the task's own, `~/.assist/<repo>/worktrees/<slug>`, and its measurement worktrees, `<slug>-<version>` beside it), and that once the pull request is merged, telling you so in this session, or running `/assist:task` with the plan file in a new session started in the main checkout, cleans them up with step 7.
 
-Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
+Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), and record it in `pull request`, with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
+
+## 7. Clean up after the merge
+
+Run this when the owner tells you the pull request is merged, or on resume at `phase: done`. Remove nothing until the merge is verified. Something already removed (by an interrupted clean-up or by the owner) is skipped, not an error.
+
+1. Check `pull request` with the tool the repository uses (on GitHub, `gh pr view <pull request> --json state,headRefOid`; a plan file without the field uses `<branch>`). It must be merged, and the local `branch`, if it still exists, must be its head or an ancestor of it (on GitHub: `git fetch origin <headRefOid>`, then `git merge-base --is-ancestor <branch> <headRefOid>`; branches are shared by all worktrees). Otherwise tell the owner what you found and stop: nothing is removed.
+2. Get the session to `repository`. If the current directory is already in it, go on. If it is in `worktree`, use the `ExitWorktree` tool with `keep` (it cannot remove a worktree entered by `path`); if that reports no active worktree session, the session started in the worktree and cannot leave it: tell the owner to run `/assist:task` with the plan file in a new session started in the main checkout, and stop.
+   Without a task worktree, if `branch` is checked out in the owner's checkout and `git status --porcelain` is empty, `git switch <base branch>`; with files in the way, tell the owner which and stop; with another branch checked out, leave it.
+3. From the main checkout, `git worktree remove <path>` for the task worktree and for each path in `measurement worktrees`, and only those: a path that only looks like `<slug>-<version>` may be another task's. It deletes their ignored files too, such as the copied `.env`, and refuses a worktree with untracked or changed files: never add `--force`; tell the owner which worktree it refused and leave it.
+4. Unless the task worktree was left in step 3 (the branch is still checked out there), `git branch -D <branch>`: step 1 showed that everything on it is in the merged pull request, and `-D` is needed because a squash or rebase merge leaves its commits outside `base branch`. Never delete the remote branch.
+5. Tell the owner in one line what was removed, and what was left and why. If everything is gone, set `phase: cleaned`; otherwise leave `phase: done`, so that running `/assist:task` with the plan file again finishes the clean-up. The plan file stays.
