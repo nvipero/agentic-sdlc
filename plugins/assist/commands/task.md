@@ -20,7 +20,8 @@ With `--worktree`, the task runs in its own git worktree outside the repository,
 - **Sources:** anything version-dependent or about a library comes from its documentation or the code in the repository, not from memory. Every claim in the plan carries its source; a guess is written as an assumption.
 - **Web searches** name libraries, versions and error messages only: never the client's or the product's name, domains, identifiers, data or code.
 - **Ask the owner** only what research cannot answer. Give 2–4 options with your recommendation. Ask when you are blocked, not at the end.
-- **State:** after every step below, rewrite the plan file's `State` section with the Edit or Write tool, never with a shell redirect. It, and git, are the truth; what you remember is not.
+- **State:** after every step below, rewrite the plan file's `State` section. It, and git, are the truth; what you remember is not.
+- **Files in `~/.assist/<repo>/`:** read and write the plan file and every script you write there with the Read, Edit and Write tools, never through Bash (no redirect, `sed` or script that edits them). Bash only runs a script there, by absolute path from the working tree's root.
 
 ## Plan file
 
@@ -76,7 +77,7 @@ Steps 1–5 run in the main checkout, before the switch in step 6: once the sess
 5. Create the plan file with the task (issue link or the owner's description, verbatim) and `State`: `phase: plan`, `started`, `repository`, `worktree`, `base`, `base branch`.
 6. Switch into the worktree with the `EnterWorktree` tool (`path`). Claude Code asks the owner to approve it, because the path is outside `.claude/worktrees/`. If the owner declines, stop: they resume later with the plan file.
 
-The install and the baseline follow in step 1.4. In the worktree, run commands from its root or with paths relative to it, and never `cd` to a path computed at runtime (such as `cd "$(git rev-parse --show-toplevel)"`) before git: Claude Code's isolation refuses a git command whose target it cannot read from the command.
+The install and the baseline follow in step 1.4. In the worktree, run commands from its root or with paths relative to it, and never `cd` to a path computed at runtime (such as `cd "$(git rev-parse --show-toplevel)"`) before git: Claude Code's isolation refuses a git command whose target it cannot read from the command. Never `cd` out of the worktree in a Bash command: reach a file outside it by absolute path, or with the Read, Edit and Write tools. Isolation refuses a command that leaves the worktree when it cannot verify what the command does.
 
 ## 2. Research and plan
 
