@@ -7,7 +7,7 @@
     {
       "name": "assist",
       "source": "./plugins/assist",
-      "description": "The factory's roles for one task in any repository: plan, owner approval, tests and implementation, independent review."
+      "description": "The factory's roles for one task in any repository: plan, owner approval (or unattended, the plan reviewer's), tests and implementation, independent review."
     }
   ]
 }

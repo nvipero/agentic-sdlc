@@ -17,12 +17,12 @@ You get the plan file's path, the task as the owner gave it, and the round. Read
 4. Edge cases and risks the plan does not mention: data the change could lose or let through, existing behaviour it changes, sensitive areas (gate `implementation`, item 5).
 5. If the plan measured first: the criteria follow from the measurement.
 
-Blocking: a gap in 1 or 2, a false claim in 3, or a risk in 4 that could lose or corrupt data. Use ids `P<round>-<n>`; no "Where to look".
+Blocking: a gap in 1 or 2, a false claim in 3, or a risk in 4 that could lose or corrupt data. When the orchestrator says the task is unattended, your `approve` replaces the owner's: also blocking is a criterion or a scope choice that goes beyond the task's text and is not recorded as an `auto` decision with a reason the task or the repository supports, and an `auto` decision without a reason. Use ids `P<round>-<n>`; no "Where to look".
 
 ## Gate `implementation`
 
 The orchestrator passes you:
-- the plan file's path: the approved plan, its baseline, and in `State` the owner's decisions;
+- the plan file's path: the approved plan, its baseline, and in `State` the owner's decisions and, when the task is unattended, the `auto` decisions, which the owner has not seen: name those that shaped the code under "Where to look";
 - the diff from the base, without lock and generated files, and the commits with their messages;
 - the implementer's stated choices and uncertainties;
 - both languages: write findings and "Where to look" in the repository's language;
