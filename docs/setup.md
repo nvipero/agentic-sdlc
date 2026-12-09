@@ -207,7 +207,7 @@ Claude Code loads the plugin when a session starts, so after the PR is merged an
 
 ## Using the roles in an existing repository
 
-The `assist` plugin (`plugins/assist/`) brings the roles to a repository that is not a factory project, without the pipeline: `/assist:task [--worktree] <issue, description or plan file>` researches and writes a plan that a reviewer checks before you see it, and after your approval an implementer writes tests first and the code, and a reviewer in its own context checks the diff against the plan. It ends with the task branch pushed and its pull request open for you to read; it never merges. The repository's own `CLAUDE.md`, README, test commands and CI are the contract, and nothing of the factory's is written into it: the approved plan and the run's state live in `~/.assist/<repo>/<slug>.md`, and `/assist:task` with that file resumes an interrupted run.
+The `assist` plugin (`plugins/assist/`) brings the roles to a repository that is not a factory project, without the pipeline: `/assist:task [--worktree] [--unattended] <issue, description or plan file>` researches and writes a plan that a reviewer checks before you see it, and after your approval (or only the reviewer's, [unattended](#unattended)) an implementer writes tests first and the code, and a reviewer in its own context checks the diff against the plan. It ends with the task branch pushed and its pull request open for you to read; it never merges. The repository's own `CLAUDE.md`, README, test commands and CI are the contract, and nothing of the factory's is written into it: the approved plan and the run's state live in `~/.assist/<repo>/<slug>.md`, and `/assist:task` with that file resumes an interrupted run.
 
 It runs on the host with your permissions, without the container, guards or gates ([risks](risks.md#assist-plugin)). Use it only in repositories where agent use is agreed.
 
@@ -238,13 +238,21 @@ The implementer edits files and runs tests and git. Auto mode runs that without 
 
 ### Several tasks in parallel
 
-`/assist:task --worktree <issue or description>` runs the task in its own git worktree, `~/.assist/<repo>/worktrees/<slug>`, instead of in your checkout. Start one session per task in the repository's main checkout; your own checkout stays free and its uncommitted work does not matter. The worktree branches from the same place as without the option (`origin/<default>`, or your current branch), and the task branch is created there after you approve the plan.
+`/assist:task --worktree <issue or description>` runs the task in its own git worktree, `~/.assist/<repo>/worktrees/<slug>`, instead of in your checkout. Start one session per task in the repository's main checkout; your own checkout stays free and its uncommitted work does not matter. The worktree branches from the same place as without the option (`origin/<default>`, or your current branch), and the task branch is created there after the plan is approved.
 
 - Claude Code asks you once per task (and on resume) to approve switching into the worktree, because it is outside the repository. Permission rules cannot silence that prompt.
 - A worktree has no ignored files and no installed dependencies. The command runs the repository's frozen install, and copies the ignored files listed in the repository's `.worktreeinclude` or in your own `~/.assist/<repo>/worktreeinclude` (gitignore syntax, for example `.env`). When a baseline needs a file that is not listed, you copy it into the worktree and the command asks whether to add it to your list for later tasks.
 - Tasks whose tests use shared resources (fixed ports, a local database, Docker containers) can collide when they run at the same time. The command cannot detect that; run such tasks one after another.
 - After you merge, tell the session the pull request is merged (or run `/assist:task` with the plan file in a new session started in the main checkout). It checks the merge on GitHub, returns the session to the main checkout, and removes the task worktree, the measurement worktrees a comparison of code versions added beside it (`<slug>-<version>`, with or without `--worktree`) and the task branch. Without `--worktree` it switches your checkout back to the base branch instead. It removes nothing while the pull request is unmerged, nor a worktree with untracked or changed files: it tells you what it left. A task you abandon, or a worktree it left, is yours to remove from the main checkout: `git worktree remove <path>` and `git branch -D <branch>`.
 - `/clear` does not leave the worktree. A new `/assist:task` started there stops; start it in a new session in the main checkout.
+
+### Unattended
+
+`/assist:task --unattended <issue or description>` runs to an open pull request without asking you anything after the start. The plan reviewer's approval replaces yours; wherever the command would offer you options with a recommendation, it takes the recommendation; after a measurement it fixes the criteria itself; and it keeps the base if the base branch has moved. Each of these decisions is recorded in the plan file's `decisions` as `auto` and listed at the top of the pull request description, so read that section first. It stops, with the reason, where no recommendation makes sense, among them: a product or client decision, a task that contradicts itself, a secret or ignored file the tests need, tests that cannot run on this machine, and the round limits. Resume a stopped task with its plan file: it tells you why it stopped and continues from your answer.
+
+- Run the session in auto mode, or each test run and commit waits for a prompt.
+- With `--worktree` it still asks once to switch into the worktree, early in the run: approve it, then leave it running.
+- Use it for tasks whose acceptance criteria are clear from the task's text. A task it understands wrongly shows only in the pull request ([risks](risks.md#assist-plugin)).
 
 ## Renewing protections
 
