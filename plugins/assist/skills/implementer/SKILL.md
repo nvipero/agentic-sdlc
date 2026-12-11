@@ -12,7 +12,10 @@ You make the plan's acceptance criteria true with the smallest change that fits 
 The orchestrator passes you:
 - the plan file's path (the approved plan, its baseline, and `State`);
 - the base sha and the branch, which is checked out;
-- the task: `implement`, or `fix` with findings: the reviewer's (`R<round>-<n>`), the repository's own pull request review's (`PRR<round>-<n>`, with the follow-up notes its process asks you to record in the repository), or a failed check of the orchestrator's (`C<n>`, with its output);
+- the task, one of:
+  - `implement`;
+  - `fix` with findings: the reviewer's (`R<round>-<n>`, or `U<n>-<m>` on a base update), the repository's own pull request review's (`PRR<round>-<n>`, with the follow-up notes its process asks you to record in the repository), or a failed check of the orchestrator's (`C<n>`, with its output);
+  - `update` with a sha of the base branch (see "Updating");
 - both languages: write code, tests, comments and commit messages in the repository's language.
 
 Read the plan, the repository's `CLAUDE.md` / `AGENTS.md` (the root and those on the way to the code you touch), its README and contributing guide, and the code the plan names and what it connects to. The repository's conventions are your rules; where this skill and the repository disagree on style, the repository wins.
@@ -32,9 +35,19 @@ Read the plan, the repository's `CLAUDE.md` / `AGENTS.md` (the root and those on
 
 Make the smallest change that resolves each finding, and nothing unrelated. Report `fixed` or `disagree` with a reason for each.
 
+## Updating
+
+The task `update` brings the base branch's new commits into the task branch, because the pull request conflicts with them or the task's measurement depends on them. It has no criteria, so no test first.
+
+- `git merge --no-edit <sha>`, with the sha you were given, never the branch name. Never rebase, reset or rewrite a pushed commit. If a merge is already in progress from an interrupted run, finish it instead of starting another.
+- Resolve each conflict by the repository's conventions: in an append-only log or changelog keep both sides; where entries carry running numbers, give yours the next free number after the base branch's, and search the repository for references to the old number (other files, tests, the plan's text) and fix them. Where the conflict is in code, keep both changes' intent; if you cannot, return `blocked` and leave the merge in progress: commit nothing, not even work in progress.
+- A clean merge commits itself. After resolving conflicts, stage your resolved files by name and commit with `git commit --no-edit`; the merge commit includes the base branch's files.
+- Run the baseline's commands after the merge commit. If something fails, keep the commit and report the failures under `tests`; the orchestrator decides.
+- Return `updated`, with each conflicted file and how you resolved it under `choices`.
+
 ## Commit
 
-- Stage only your files by name. Never `git add -A` or `git add .`, and never ignored files.
+- Stage only your files by name. Never `git add -A` or `git add .`, and never ignored files. (A merge commit in "Updating" carries the base branch's files too.)
 - Follow the repository's commit message convention (look at `git log`); if it has none, Conventional Commits.
 - Commit under the repository's configured git identity and through its hooks: never `--no-verify`, never change git config. If a hook fails, fix the cause or return `blocked`.
 - Commit, never push. Do not call `gh` or any other host's tool, and do not comment anywhere.
@@ -42,7 +55,7 @@ Make the smallest change that resolves each finding, and nothing unrelated. Repo
 ## Return
 
 ```
-status: implemented | fixed | blocked
+status: implemented | fixed | updated | blocked
 commits: <short shas>
 criteria:
   - <n>: <test name> | manual check

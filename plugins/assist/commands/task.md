@@ -22,7 +22,7 @@ With `--unattended`, the owner takes no part after the start: the plan goes to i
 - **Sources:** anything version-dependent or about a library comes from its documentation or the code in the repository, not from memory. Every claim in the plan carries its source; a guess is written as an assumption.
 - **Web searches** name libraries, versions and error messages only: never the client's or the product's name, domains, identifiers, data or code.
 - **Ask the owner** only what research cannot answer. Give 2–4 options with your recommendation. Ask when you are blocked, not at the end.
-- **Unattended** (`unattended: yes` in `State`): nothing waits for the owner. Where you would give options with a recommendation (the ground rule above, no tests in the repository), take the recommendation; where the owner would see a measurement before the criteria are fixed, fix them yourself from the result; where the base branch has moved, keep `base`. Record each such decision in `decisions` as `auto: <decision> (<why>)`. Stop where there is no sensible recommendation: set `phase: stopped` and `stopped`, and tell the reason in the session (a stop in step 1, before the plan file exists, creates it first with what is known). That is: a product or client decision, a scope choice neither the task's text nor the repository supports, a task that contradicts itself or the repository, data a measurement needs that neither the task nor the repository names, an ignored file or secret the baseline needs, a tracked file the install or the baseline changed, a suite that cannot run on this machine, an implementer's `blocked`, an environment failure in the checks, a base branch that was never pushed, files in the way in step 3.1, a push or pull request that fails, a question the repository's own pull request review leaves to the owner (step 6.2), a check that still fails after its one extra fix run in step 6.2, and the limits that stop anyway (plan review, implementer runs, review rounds). The owner resumes a stopped task with the plan file (step 0).
+- **Unattended** (`unattended: yes` in `State`): nothing waits for the owner. Where you would give options with a recommendation (the ground rule above, no tests in the repository), take the recommendation; where the owner would see a measurement before the criteria are fixed, fix them yourself from the result; where the base branch has moved before the task branch is created (step 3), keep `base`. Record each such decision in `decisions` as `auto: <decision> (<why>)`. Stop where there is no sensible recommendation: set `phase: stopped` and `stopped`, and tell the reason in the session (a stop in step 1, before the plan file exists, creates it first with what is known). That is: a product or client decision, a scope choice neither the task's text nor the repository supports, a task that contradicts itself or the repository, data a measurement needs that neither the task nor the repository names, an ignored file or secret the baseline needs, a tracked file the install or the baseline changed, a suite that cannot run on this machine, an implementer's `blocked`, an environment failure in the checks, a base branch that was never pushed, files in the way in step 3.1, a push or pull request that fails, a question the repository's own pull request review leaves to the owner (step 6.2), a check that still fails after its one extra fix run in step 6.2 or 6.4, tests outside the task that fail after a base update, an error from the merge check, a measurement on the new base that no longer meets the criteria (step 6.4), and the limits that stop anyway (plan review, implementer runs, review rounds). The owner resumes a stopped task with the plan file (step 0).
 - **State:** after every step below, rewrite the plan file's `State` section. It, and git, are the truth; what you remember is not.
 - **Files in `~/.assist/<repo>/`:** read and write the plan file and every script you write there with the Read, Edit and Write tools, never through Bash (no redirect, `sed` or script that edits them). Bash only runs a script there, by absolute path from the working tree's root.
 - **A missing file is not an error:** when a file, directory, branch or command may legitimately be missing (the copy lists, an existing worktree or plan file, an interpreter version), check it with a command that succeeds either way, such as `[ -e <path> ] && echo exists || echo missing`, `git show-ref --verify --quiet refs/heads/<branch> && echo exists || echo missing`, for listing a directory that may be missing `[ -d <dir> ] && ls <dir> || echo "<dir> missing"`, or, one tool per check, `command -v <tool> >/dev/null && echo "<tool> found" || echo "<tool> missing"`, never with a bare `ls`, `cat` or `which`. Their non-zero exit shows the owner an error where nothing is wrong, and teaches them to skip past real ones.
@@ -34,7 +34,7 @@ With `--unattended`, the owner takes no part after the start: the plan goes to i
 ```
 ## State
 
-phase: plan | measure | approved | implementation | review | repository review | done | cleaned | stopped
+phase: plan | measure | approved | implementation | review | repository review | base update | done | cleaned | stopped
 repository: <absolute path of the main checkout>
 worktree: <absolute path or ->
 unattended: yes | no
@@ -50,6 +50,8 @@ round: <reviews started, 0 before the first>
 implementer runs: <n>
 repository review: <the skill or document that requires a review of the pull request after it is opened, or ->
 repository review runs: <reviews run>/<implementer runs for its fixes>
+base updates: <updates done>/<implementer runs for them>
+update from: <phase> to <sha>, measure again: yes | no   (during a base update, otherwise -)
 owner interventions: <n: answers, plan changes and decisions the owner gave after the plan was first shown>
 open findings:
   - <id>: <problem> | response: <fixed | disagree: reason | ->
@@ -59,13 +61,13 @@ decisions:
 
 ## 0. Resume
 
-If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree and whether it runs unattended, and a `--worktree` or `--unattended` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, `unattended: no`, `repository review: -` and `repository review runs: 0/0`, and its `base branch` is found the way step 3 finds it.
+If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree and whether it runs unattended, and a `--worktree` or `--unattended` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, `unattended: no`, `repository review: -`, `repository review runs: 0/0`, `base updates: 0/0` and `update from: -`, and its `base branch` is found the way step 3 finds it.
 
-- At `phase: done`, `repository review`, or `stopped` with `pull request` set, first check the pull request as step 7.1 does. If it is merged, stay where you are and go to step 7, without the checks below. If not, at `done` tell the owner it is still open, and resume as below.
+- At `phase: done`, `repository review`, `base update` or `stopped`, when `pull request` is set, first check the pull request as step 7.1 does. If it is merged, stay where you are and go to step 7, without the checks below. If not, at `done` tell the owner it is still open, and resume as below. At `done` and `repository review`, run the base check of step 6.4 after the checks below and before you continue; at `stopped`, first restore the phase it names, then do the same; `base update` resumes as step 6.4 says.
 - If `worktree` is set: when the current directory is in `repository`, check that `worktree` is in `git worktree list` (if not, tell the owner and stop) and switch into it with the `EnterWorktree` tool (`path`); when the current directory is in `worktree`, stay. Anywhere else, tell the owner and stop.
 - Without a worktree, `repository` is the current directory's main checkout.
 
-Then check the fields that are set against git: `base`, once set, is a commit (without a worktree it is set only in step 3, so at `phase: approved` it may still be `-`); `branch`, once set, exists and contains `base`; from `implementation` on, `branch` is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase` (at `cleaned`, tell the owner the task is finished and stop; at `stopped`, tell the owner `stopped`, get their decision or action, even unattended, since they are present at a resume, record it in `decisions`, clear `stopped`, set `phase` back to the phase it names and continue there), with two exceptions: at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the contract (step 1.3) and then the worktree step's install (step 1.4); at `phase: approved` with `branch` set, step 3 has created it, so check it out and continue from step 3.4.
+Then check the fields that are set against git: `base`, once set, is a commit (without a worktree it is set only in step 3, so at `phase: approved` it may still be `-`); `branch`, once set, exists and contains `base`; from `implementation` on, `branch` is checked out here; from `review` on, `reviewed` is on `branch`. On a mismatch, tell the owner what differs and stop. Otherwise continue from `phase` (at `cleaned`, tell the owner the task is finished and stop; at `stopped`, tell the owner `stopped`, get their decision or action, even unattended, since they are present at a resume, record it in `decisions`, clear `stopped`, set `phase` back to the phase it names and continue there), with three exceptions: at `phase: base update`, continue as the end of step 6.4 says; at `phase: plan` with a worktree and no `## Baseline` in the file, continue from the contract (step 1.3) and then the worktree step's install (step 1.4); at `phase: approved` with `branch` set, step 3 has created it, so check it out and continue from step 3.4.
 
 ## 1. Contract and baseline
 
@@ -73,7 +75,7 @@ Then check the fields that are set against git: `base`, once set, is a commit (w
 2. With `--worktree`, set up the worktree now (below). The rest of the task runs in it.
 3. Read the contract: `CLAUDE.md` / `AGENTS.md` at the root and on the way down to the code the task touches, README, contributing guide, the repository's skills (`.claude/skills/*/SKILL.md`: name and description, and the whole file of one that bears on the task), the CI workflows, the test and lint commands (package scripts, Makefile, pyproject and the like) of the package or packages the task touches, and the branch and commit conventions from `git log --oneline -20`.
 4. Record the baseline. With a worktree, first install the dependencies with the repository's frozen install (for example `npm ci`, `pnpm install --frozen-lockfile`, `uv sync --locked`, or the repository's documented equivalent). Run the test and lint commands once on the current branch (with a worktree, at `base`). With a worktree, `git status --porcelain` must be empty afterwards, checked as a command of its own, not chained to a baseline command that runs in a subshell; a tracked file changed by the install or the baseline goes to the owner. When the baseline needs an ignored file that is not in the worktree (such as `.env`), the owner copies it into the worktree, and you ask whether to add it to `~/.assist/<repo>/worktreeinclude` for later tasks. Write down each command verbatim with the directory it runs in, and its result: passing, failing (which tests), or cannot run on this machine (and why). If no tests exist, the baseline is `none`.
-5. Create the plan file with the task, the baseline and `State` (`phase: plan`, `started`, `unattended`, `repository review`, `repository review runs: 0/0`), or, with a worktree, add the baseline and those two fields to the one the worktree step created. `repository review` names the skill or document from step 3 that says to review a pull request after it is opened (step 6.2), or is `-`; a vague mention counts as `-`, noted in one line under `## Assumptions`. Stop if a new plan file's path already exists: tell the owner to resume with it or to give another description.
+5. Create the plan file with the task, the baseline and `State` (`phase: plan`, `started`, `unattended`, `repository review`, `repository review runs: 0/0`, `base updates: 0/0`, `update from: -`), or, with a worktree, add the baseline and those fields to the one the worktree step created. `repository review` names the skill or document from step 3 that says to review a pull request after it is opened (step 6.2), or is `-`; a vague mention counts as `-`, noted in one line under `## Assumptions`. Stop if a new plan file's path already exists: tell the owner to resume with it or to give another description.
 
 Tell the owner the baseline in one or two lines before the plan. A suite that cannot run here is a question now, not at implementation.
 
@@ -145,7 +147,7 @@ Unattended: only the plan reviewer's `approve` is the approval. After `changes` 
 Start `assist:implementer` with: the plan file's path, the working tree's path, the base sha, the branch, the task `implement`, and both languages. Set `phase: implementation` and count the run in `implementer runs`.
 
 - `blocked`: record it in `State` (`phase: stopped`), tell the owner the reason, and stop. Continue only from the owner's decision (also unattended), which goes into `decisions`.
-- `implemented` or `fixed`: run the checks.
+- `implemented` or `fixed`: run the checks. (`updated` comes only from step 6.4.)
 
 ### Checks
 
@@ -155,7 +157,7 @@ Start `assist:implementer` with: the plan file's path, the working tree's path, 
 
 If a check fails and it is the code, start the implementer with the task `fix` and the failure as finding `C<n>` with the output. If it is the environment, stop and tell the owner.
 
-**Limit:** the implementer runs at most 4 times per task (the first run and 3 fixes, from the checks and the reviews of steps 4 and 5 together; the repository's own review in step 6.2 has its own limit). When the limit is reached, stop and give the owner the open findings and the responses: they decide.
+**Limit:** the implementer runs at most 4 times per task (the first run and 3 fixes, from the checks and the reviews of steps 4 and 5 together; the repository's own review in step 6.2 has its own limit, and base updates in step 6.4 are counted apart). When the limit is reached, stop and give the owner the open findings and the responses: they decide.
 
 ## 5. Review
 
@@ -172,11 +174,13 @@ The reviewer may withdraw a finding after a `disagree`; a finding the owner clos
 
 ### 6.1 Pull request
 
+Before the first push, run the base check of step 6.4.
+
 Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), and record it in `pull request`, with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Unattended, it starts with a section, titled in the repository's language as "Decided without you", that lists every `auto` decision, so the owner's review starts there. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
 
 ### 6.2 The repository's own review
 
-If `repository review` is `-`, go to step 6.3. Otherwise set `phase: repository review` and run the review as that skill or document describes it, with the rules for every other agent in the ground rule "Roles". Before each review, raise the first number of `repository review runs` by one; after it, put its findings into `open findings`. On resume, continue from these and from `open findings`, not from a new first review. If a review finds nothing to fix and nothing to ask, go to step 6.3.
+If `repository review` is `-`, go to step 6.3. Otherwise set `phase: repository review` and run the review as that skill or document describes it, with the rules for every other agent in the ground rule "Roles". Before each review, raise the first number of `repository review runs` by one; after it, put its findings into `open findings`. On resume, continue from these and from `open findings`, not from a new first review. Between rounds, after a round's fixes are pushed and before the next review, run the base check of step 6.4. If a review finds nothing to fix and nothing to ask, go to step 6.3.
 
 - **Fixes** go through the implementer, never you, even where the repository's process says the author fixes: one run per review round with the task `fix` and all of that round's findings to fix, as `PRR<round>-<n>`, the follow-up notes the process asks to record in the repository, and both languages. Count each run, including one for a failed check, in the second number of `repository review runs`. Then run the checks of step 4 and push. When a fix changes what the pull request claims or measured, update its description.
 - **Limit:** these runs count in `repository review runs`, not in `implementer runs`. The number of reviews is the repository process's own limit, or 2 if it names none. Per round, at most one more implementer run for a failed check (`C<n>`); if the checks still fail, stop and give the owner the open findings and the link to the pull request. When the last review is done, follow the process's own ending (such as: fix the cheap findings, record the rest as follow-ups) and stop only for what it leaves to the owner.
@@ -185,13 +189,44 @@ If `repository review` is `-`, go to step 6.3. Otherwise set `phase: repository 
 
 ### 6.3 Ready for the owner
 
-Set `phase: done` and `done` (unless the task stopped in step 6.2), and give the owner:
+Unless the task stopped in step 6.2, first run the base check of step 6.4, then set `phase: done` and `done`. Give the owner:
 
 1. Criterion → proof (test name, or the manual check to run).
 2. The reviewer's "Where to look".
 3. The implementer's choices and uncertainties, and the non-blocking findings (the repository review's too), one line each.
 4. The link to the pull request.
 5. Every worktree the task made (from `git worktree list`: the task's own, `~/.assist/<repo>/worktrees/<slug>`, and its measurement worktrees, `<slug>-<version>` beside it), and that once the pull request is merged, telling you so in this session, or running `/assist:task` with the plan file in a new session started in the main checkout, cleans them up with step 7.
+6. Whether the base branch moved, and what step 6.4 did about it, in one line.
+
+### 6.4 The base branch moved
+
+Other pull requests of the same repository get merged while this one is open, and you cannot see it happen. So you check at fixed points, always between implementer runs, never during one: before the first push (6.1), between the rounds of the repository's review (6.2), before reporting (6.3), on resume (step 0), and whenever the owner says the base moved or the pull request conflicts.
+
+**The base check,** each a plain command from the root:
+
+1. `git fetch`
+2. `git rev-parse origin/<base branch>`, then `git merge-base --is-ancestor <sha> <branch> && echo contained || echo new`. If the sha equals `base` or is `contained`, nothing moved: go back to where you came from. Otherwise use this sha from now on, never the name again: a parallel session's fetch can move `origin/<base branch>`, which every worktree shares.
+3. `git merge-tree --write-tree --name-only --no-messages <branch> <sha> || echo "conflict or error"`. Only a tree id: a clean merge. File names after the tree id: a conflict in those files. No tree id: an error; stop and tell the owner the output.
+4. Only if the plan has `## Measurement`: `git diff --name-only <base> <sha> -- <paths>`, with the paths the task's diff touches (`git diff --name-only <base>...<branch>`) and the paths the measurement names. This misses shared code that neither names; say so in `## Measurement` the first time.
+
+An update is needed when step 3 shows a conflict or step 4 lists files. Otherwise the base moved cleanly outside what the task measured: the owner's merge brings it in and CI checks the combination; note it for the report and go back.
+
+**The update:**
+
+`<n>` below is the first number of `base updates` plus one.
+
+1. Set `update from: <current phase> to <sha>, measure again: yes | no` (yes when step 4 of the base check listed files) and `phase: base update`.
+2. Start the implementer with the task `update`, the sha, the plan file's path, the working tree's path, the Bash rules with a worktree, and both languages. Count the run in the second number of `base updates`. It merges the sha into the branch (never a rebase), resolves conflicts by the repository's conventions, and commits the merge.
+3. On `blocked`, stop. Otherwise check `git merge-base --is-ancestor <sha> <branch> && echo merged || echo "not merged"`: not merged, stop; merged, set `base` to the sha.
+4. Run the checks of step 4. If they fail because of the task's code against the new base, one implementer run `fix` with the failure as `C<n>`; if they still fail, stop. If the failing tests are outside the task's diff and the merge resolution did not touch them, the base branch itself may be broken: stop and tell the owner which tests.
+5. Read `git show --remerge-diff <merge sha>` yourself (the merge commit from the implementer's `commits`). When every conflicted file is a non-code file (a log, changelog or other document) and both sides were kept, no review: one line in the report. Renumbering a numbered entry to the next free number counts as keeping both sides. Otherwise start `assist:reviewer` with the gate `implementation`, the round `update <n>`, the plan file's path, the working tree's path, both languages, and the remerge diff; it reviews only the resolution, and the round does not count in `round`. Put its findings into `open findings`. On `changes`: one implementer run `fix` with the findings, then the checks, no new review; if they fail, stop.
+6. Measurement, if `measure again: yes`: run the measurement again on the new base. A before-and-after comparison gets a new measurement worktree at the new base (`<slug>-base2`, then `-base3`), added to `measurement worktrees`; the old one stays as it is. Attended, show the owner the result before going on. Unattended: if the numbers still meet the criteria, update `## Measurement` (and the pull request description, if there is one) and record it as `auto`; if not, stop. A run longer than the repository's process allows follows that process, as in step 6.2.
+7. If `pull request` is set: push, and add one line to its description: the base merged and what the resolution changed. Unattended, each resolution that was a choice, not keeping both sides, is recorded in `decisions` as `auto` and goes under "Decided without you". Without a pull request yet, step 6.1 pushes and writes this into the description it opens.
+8. Raise the first number of `base updates`, set `phase` back to the phase in `update from`, set `update from: -`, and continue where the check was made: from `review`, that is the push in step 6.1, not a new review.
+
+Every implementer run in this step counts in `base updates`, not in `implementer runs`. There is no limit on updates: each comes from a merge the owner made.
+
+On resume at `phase: base update`: if `git status` shows a merge in progress, give the same `update` task to the implementer again; if the sha in `update from` is not yet on `branch`, continue from point 2; otherwise from point 3.
 
 ## 7. Clean up after the merge
 
