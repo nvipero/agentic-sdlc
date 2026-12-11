@@ -17,6 +17,15 @@ heading() { printf '\n### %s\n\n' "$*" >> "$SUMMARY"; }
 OWNER_LABEL=tests-change-approved
 MIGRATION_LABEL=migration-approved
 PROTECTED='.factory/ .claude/ .github/ .devcontainer/ scripts/ CLAUDE.md'
+# Agent instruction files at any depth: an agent working in a folder loads its
+# CLAUDE.md, CLAUDE.local.md or AGENTS.md, and a nested .claude/ can carry skills,
+# so one in a role's own paths would steer later runs like the root CLAUDE.md.
+is_instruction_file() {
+  case "/$1" in
+    */CLAUDE.md|*/CLAUDE.local.md|*/AGENTS.md|*/.claude/*) return 0 ;;
+  esac
+  return 1
+}
 is_test_config() {   # a case pattern, not a word list: a glob must not expand against main's checkout
   case "$1" in
     package.json|tsconfig*.json|vite.config.ts|vite.config.js|vitest.config.ts|vitest.config.js|deno.json|tests/acceptance/package.json|tests/acceptance/playwright.config.ts) return 0 ;;
@@ -162,12 +171,18 @@ changed=()
 while IFS= read -r -d '' f; do changed+=("$f"); done < <(git diff --name-only -z "$BASE_SHA...$HEAD_SHA")
 hit=
 for f in ${changed[@]+"${changed[@]}"}; do
+  this=
   for p in $PROTECTED; do
     case "$p" in
-      */) [[ "$f" == "$p"* ]] && { fail "\`$f\` is a factory definition"; hit=1; } ;;
-      *) [[ "$f" == "$p" ]] && { fail "\`$f\` is a factory definition"; hit=1; } ;;
+      */) [[ "$f" == "$p"* ]] && this=1 ;;
+      *) [[ "$f" == "$p" ]] && this=1 ;;
     esac
   done
+  if [ -n "$this" ]; then
+    fail "\`$f\` is a factory definition"; hit=1
+  elif is_instruction_file "$f"; then
+    fail "\`$f\` is an agent instruction file (factory definition)"; hit=1
+  fi
 done
 [ -n "$hit" ] || note "none changed"
 
