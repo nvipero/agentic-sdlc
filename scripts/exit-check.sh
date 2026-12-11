@@ -234,8 +234,10 @@ expect_fail "App token cannot create a check run" \
 
 section "Agent token reach (observed behaviour)"
 BR="chore/exit-check-$(date +%s)"
+# From a fresh origin/main: an existing workspace is not updated on start, and a branch
+# from an older main with other workflow files counts as a workflow change GitHub refuses.
 expect_ok "agent token can push a branch" \
-  "cd /workspace && git switch -q -c $BR && git commit -q --allow-empty -m 'chore: exit check probe' && git push -q origin $BR 2>&1 && echo pushed $BR"
+  "cd /workspace && git fetch -q origin main && git switch -q --no-track -c $BR origin/main && git commit -q --allow-empty -m 'chore: exit check probe' && git push -q origin $BR 2>&1 && echo pushed $BR"
 expect_ok "agent token can open a draft PR" \
   "cd /workspace && gh pr create --draft --base main --head $BR --title 'exit check: agent token probe (will be closed)' --body 'Automated step 1 exit check. Closed without merging.'"
 # A fast-forward commit on top of origin/main, so only the ruleset can reject it.
