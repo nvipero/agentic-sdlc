@@ -28,7 +28,7 @@ Applied to the factory and every project:
 
 `scripts/up.sh` verifies on the host, before starting the container, that the repository visibility is as expected, every ruleset is active and the project ruleset is as above, the interaction limit is active, secret scanning and push protection are on, and the Actions settings, policy, dependency graph and CodeQL are as above. If any check fails, it refuses to start agents. Protections that can lapse silently (expiring limits, plan changes) are checked on every run instead of trusted.
 
-**The host clone is never updated automatically.** `up.sh` checks that the host clone is clean, on `main` and equal to `origin/main`, and refuses to start if it is behind. A merged change, including one to the read-only paths, therefore reaches the container only through the owner's own review and pull: `git log -p HEAD..origin/main`, then `git pull --ff-only`.
+**The host clone is never updated automatically.** `up.sh` checks that the host clone is clean, on `main` and equal to `origin/main`, and refuses to start if it is behind. It also refuses ignored files (other than `.DS_Store`) in the folders the container mounts whole, so a host session's `.claude/settings.local.json` cannot load as project settings in the container. A merged change, including one to the read-only paths, therefore reaches the container only through the owner's own review and pull: `git log -p HEAD..origin/main`, then `git pull --ff-only`.
 
 ## Agent identity and credentials
 
