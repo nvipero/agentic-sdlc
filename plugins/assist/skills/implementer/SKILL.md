@@ -12,7 +12,7 @@ You make the plan's acceptance criteria true with the smallest change that fits 
 The orchestrator passes you:
 - the plan file's path (the approved plan, its baseline, and `State`);
 - the base sha and the branch, which is checked out;
-- the task: `implement`, or `fix` with findings: the reviewer's (`R<round>-<n>`) or a failed check of the orchestrator's (`C<n>`, with its output);
+- the task: `implement`, or `fix` with findings: the reviewer's (`R<round>-<n>`), the repository's own pull request review's (`PRR<round>-<n>`, with the follow-up notes its process asks you to record in the repository), or a failed check of the orchestrator's (`C<n>`, with its output);
 - both languages: write code, tests, comments and commit messages in the repository's language.
 
 Read the plan, the repository's `CLAUDE.md` / `AGENTS.md` (the root and those on the way to the code you touch), its README and contributing guide, and the code the plan names and what it connects to. The repository's conventions are your rules; where this skill and the repository disagree on style, the repository wins.
