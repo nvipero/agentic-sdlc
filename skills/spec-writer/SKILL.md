@@ -69,7 +69,7 @@ Path: `specs/<issue>-<slug>.md`, where the slug is 2 to 5 lowercase words from t
 ## Open questions
 ```
 
-- **Acceptance criteria** are numbered, each one observable and testable on its own. Use the glossary's terms. No implementation details.
+- **Acceptance criteria** are numbered, each one observable and testable on its own. Use the glossary's terms. No implementation details. A criterion about signing in through a provider (Google and the like) stops at what the app does: it starts the provider's sign-in, a signed-in user sees X. The provider's own pages and the service worker are not criteria.
 - **Out of scope** names what a reader might expect but this story does not do.
 - **Superseded criteria:** if the story removes or changes behaviour that an existing spec describes, name those criteria in Scope (`Supersedes specs/<file> AC-4, AC-5.`), so the contradiction is on purpose and visible.
 - **Choices** are criteria you decided yourself: you extended, narrowed or settled a criterion or an owner decision (for example the owner decided that a click outside cancels an edit, and you apply the same to leaving with Tab), or you proposed a product decision (section 3). Each is an acceptance criterion, so it is tested, and is listed here with its basis, one line: a source you may rely on, `extends: AC-<j>` or `extends: (issue: #<n>, owner comment <id>)`, or `proposal: <why this is a sensible default>`. The owner checks this list before approving. Leave the section empty when there are none.
