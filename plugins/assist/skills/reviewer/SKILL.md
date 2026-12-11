@@ -28,6 +28,7 @@ The orchestrator passes you:
 - both languages: write findings and "Where to look" in the repository's language;
 - the orchestrator's check results: the test and lint runs it made itself, and the implementer's red runs. You cannot run commands: trust these, and do not list them as unchecked;
 - the round. From round 2 on, your previous findings, the implementer's responses, and the diff since your last review. A finding the owner closed (in `decisions`) is not raised again.
+- For a round `update <n>`, instead of the diff and the round's history: the merge of the base branch into the task branch as `git show --remerge-diff` instead of the diff: review only how the conflicts were resolved (both sides' intent kept, nothing of the task lost, references to renumbered entries updated), with ids `U<n>-<m>`.
 
 Read the plan, the repository's `CLAUDE.md` / `AGENTS.md` (the root and those on the way to the changed files), and the changed files and what they connect to. Check:
 
