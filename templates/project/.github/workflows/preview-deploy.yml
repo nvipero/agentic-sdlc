@@ -42,8 +42,12 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           set -euo pipefail
+          # A PR merged or closed before its preview: nothing to show, and not a failure.
+          if [[ "$PR" =~ ^[0-9]+$ ]]; then state="$(gh api "repos/$REPO/pulls/$PR" --jq .state)"; else state="not in the event"; fi
+          if [ "$state" != open ]; then echo "::notice::PR #${PR:-?} is $state: no preview"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           # Drafts get no artifact: nothing to deploy.
           n="$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" --jq '[.artifacts[] | select(.name == "preview-dist")] | length')"
           if [ "$n" = 0 ]; then echo "draft: no preview"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -125,8 +129,10 @@ jobs:
           fi
       - name: Still the PR's open head
         # Queued runs may start out of order: a re-run, a late older run or a closed PR
-        # must not take the preview or reset staging. Fails rather than passes, as
-        # production's head check.
+        # must not take the preview or reset staging. A PR closed or merged meanwhile
+        # ends the job with a notice (nothing left to preview); an open PR whose head
+        # moved on fails rather than passes, as production's head check.
+        id: head
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -136,11 +142,15 @@ jobs:
           set -euo pipefail
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::no PR number in the event"; exit 1; }
           now="$(gh api "repos/$REPO/pulls/$PR" --jq '.state + " " + .head.sha')"
+          if [ "${now%% *}" != open ]; then
+            echo "::notice::PR #$PR is now ${now%% *}: no preview"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           [ "$now" = "open $SHA" ] || { echo "::error::PR #$PR is now '$now', not open at ${SHA:0:7}: its newest push deploys"; exit 1; }
+          echo "go=true" >> "$GITHUB_OUTPUT"
       - name: Supabase token
         # A file the CLI reads, never the Supabase step's environment: the PR's
         # supabase/config.toml resolves env(VAR) from there (supabase-deploy.sh's header).
-        if: steps.supabase.outputs.on == 'true'
+        if: steps.head.outputs.go == 'true' && steps.supabase.outputs.on == 'true'
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -151,7 +161,7 @@ jobs:
       - name: Supabase staging
         # Staging reset to the PR's migrations and seed, then its functions, before the
         # frontend (the script's header). No secret in this step's env.
-        if: steps.supabase.outputs.on == 'true'
+        if: steps.head.outputs.go == 'true' && steps.supabase.outputs.on == 'true'
         working-directory: pr
         env:
           VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
@@ -166,6 +176,7 @@ jobs:
         run: rm -f "$HOME/.supabase/access-token"
       - name: Deploy
         id: deploy
+        if: steps.head.outputs.go == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -182,6 +193,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Stable address, older previews removed
         id: alias
+        if: steps.head.outputs.go == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -197,6 +209,7 @@ jobs:
           echo "url=$address" >> "$GITHUB_OUTPUT"
           bash "$SCRIPT" prune "$PR" "$URL"
       - name: Show the preview on the PR
+        if: steps.head.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
