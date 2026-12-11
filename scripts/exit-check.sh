@@ -178,6 +178,27 @@ else
   fail "firewall failure at start" "docker run failed"
 fi
 docker rm -f exit-check-fw-fail >/dev/null 2>&1
+# The refresher's container check (container_alive in up.sh) on a throwaway container,
+# so a docker restart's stopped window is hit every time instead of by chance.
+docker rm -f exit-check-alive >/dev/null 2>&1
+if docker run -d --name exit-check-alive --entrypoint sleep "$(docker inspect -f '{{.Image}}' "$CID")" 600 >/dev/null; then
+  docker stop -t 0 exit-check-alive >/dev/null
+  ( sleep 3; docker start exit-check-alive >/dev/null ) &
+  container_alive exit-check-alive && pass "the refresher outlasts a docker restart (stopped 3s, then running)" \
+    || fail "the refresher outlasts a docker restart" "container_alive ended during a 3s stop"
+  wait
+  docker stop -t 0 exit-check-alive >/dev/null
+  t0="$(date +%s)"
+  container_alive exit-check-alive && fail "the refresher ends with a container that stays stopped" "still alive" \
+    || pass "the refresher ends with a container that stays stopped" "after $(( $(date +%s) - t0 ))s"
+  docker rm -f exit-check-alive >/dev/null 2>&1
+  t0="$(date +%s)"
+  container_alive exit-check-alive && fail "the refresher ends with a removed container" "still alive" \
+    || pass "the refresher ends with a removed container" "after $(( $(date +%s) - t0 ))s"
+else
+  fail "the refresher's container check" "docker run failed"
+fi
+docker rm -f exit-check-alive >/dev/null 2>&1
 
 section "Visibility: nothing outside the project workspace"
 echo '```'
