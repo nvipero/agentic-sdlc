@@ -25,7 +25,7 @@ With components on host `supabase`, a preview's backend is one shared staging pr
 - **Functions.** The PR's functions with `--prune`, which also removes another PR's functions.
 - **Behind `main`.** A warning when `main` has migrations the PR lacks: the build is the merge with `main`, staging is the PR's head.
 
-Open PRs share staging, and the last preview deployed owns it. A closed PR's schema and functions stay there until the next preview. A failed Supabase step means no preview for that push; `preview-deploy` is not a required check.
+Open PRs share staging, and the last preview deployed owns it. A closed PR's schema and functions stay there until the next preview. A failed Supabase step means no preview for that push; `preview-deploy` is not a required check. A run for a push that is no longer the PR's head fails; a run for a PR closed or merged before its preview ends with a notice instead.
 
 ## Production
 
