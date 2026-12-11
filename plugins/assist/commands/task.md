@@ -26,6 +26,7 @@ With `--unattended`, the owner takes no part after the start: the plan goes to i
 - **State:** after every step below, rewrite the plan file's `State` section. It, and git, are the truth; what you remember is not.
 - **Files in `~/.assist/<repo>/`:** read and write the plan file and every script you write there with the Read, Edit and Write tools, never through Bash (no redirect, `sed` or script that edits them). Bash only runs a script there, by absolute path from the working tree's root.
 - **A missing file is not an error:** when a file, directory, branch or command may legitimately be missing (the copy lists, an existing worktree or plan file, an interpreter version), check it with a command that succeeds either way, such as `[ -e <path> ] && echo exists || echo missing`, `git show-ref --verify --quiet refs/heads/<branch> && echo exists || echo missing`, for listing a directory that may be missing `[ -d <dir> ] && ls <dir> || echo "<dir> missing"`, or, one tool per check, `command -v <tool> >/dev/null && echo "<tool> found" || echo "<tool> missing"`, never with a bare `ls`, `cat` or `which`. Their non-zero exit shows the owner an error where nothing is wrong, and teaches them to skip past real ones.
+- **Keeping the machine awake is the owner's** (`docs/setup.md` in the factory): neither you nor an agent you start starts or stops `caffeinate` or another keep-awake process, and nothing is killed by pattern (`pkill`, `killall`), which can hit another session's process. Tell every agent you start so.
 
 ## Plan file
 
