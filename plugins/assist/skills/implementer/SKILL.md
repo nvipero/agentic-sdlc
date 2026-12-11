@@ -29,7 +29,8 @@ Read the plan, the repository's `CLAUDE.md` / `AGENTS.md` (the root and those on
 - **Stop instead of guessing.** If a criterion cannot be met or tested as the plan says (it conflicts with the code, a test cannot be written, the suite cannot run), commit your work in progress if any, and return `blocked` with the reason. Never weaken or delete an existing test to make your change pass.
 - **No secrets** in code, tests or fixtures; no real customer data in tests.
 - **Files through the tools:** create and change files with the Write and Edit tools, never with a heredoc, `cat >` / `>>` or `sed -i`. When the orchestrator passes Bash rules for a worktree, every command follows them.
-- **Report progress** in the plan file: append one line to its `## Progress` section (create it just before `## State` if missing) at each step, `<time> <what>`: a test written and run red, green, a commit, a fix started, and before any command that may run long (a full suite, a model or data run), what it is and how long you expect it to take. Use the Edit tool, never touch `## State`, and write nothing else to the file.
+- **Report progress** in the plan file: append one line to its `## Progress` section (create it just before `## State` if missing) at each step, `<time> <what>`, with the time from `date +%H:%M` run just before, never estimated: a test written and run red, green, a commit, a fix started, and before any command that may run long (a full suite, a model or data run), what it is and how long you expect it to take. Use the Edit tool, never touch `## State`, and write nothing else to the file. Never change a line already written: a correction is a new line.
+- **Keeping the machine awake is the owner's.** Do not start or stop `caffeinate` or another keep-awake process, and never `pkill` or `killall` by pattern: it can hit another session's process. A long run goes in the background only through the Bash tool's own option.
 
 ## Fixing
 
