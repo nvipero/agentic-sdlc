@@ -557,6 +557,24 @@ else
   fail "host clone behind origin/main" "test setup failed: could not clone the project or reset it one commit back"
 fi
 rm -rf "$BEHIND_PARENT"
+# A throwaway clone with an ignored file in a mounted folder: refused, and named.
+# A .DS_Store there is not.
+IGN_PARENT="$(mktemp -d)"
+if git clone -q "$REPO" "$IGN_PARENT/clone"; then
+  echo "/.claude/settings.local.json" >> "$IGN_PARENT/clone/.git/info/exclude"
+  touch "$IGN_PARENT/clone/.claude/.DS_Store"
+  out="$( (REPO_DIR="$IGN_PARENT/clone"; check_clone) 2>&1 )"; rc=$?
+  [ "$rc" -eq 0 ] && pass "a .DS_Store in a mounted folder does not stop the start" \
+    || fail "a .DS_Store in a mounted folder stops the start" "rc=$rc: $out"
+  echo '{}' > "$IGN_PARENT/clone/.claude/settings.local.json"
+  out="$( (REPO_DIR="$IGN_PARENT/clone"; check_clone) 2>&1 )"; rc=$?
+  [ "$rc" -ne 0 ] && echo "$out" | grep -q "ignored files in folders mounted.*\.claude/settings\.local\.json" \
+    && pass "an ignored file in a mounted folder is refused and named" "$(echo "$out" | grep -o '\.claude/settings\.local\.json' | head -1)" \
+    || fail "ignored file in a mounted folder" "rc=$rc: $out"
+else
+  fail "ignored file in a mounted folder" "test setup failed: could not clone the project"
+fi
+rm -rf "$IGN_PARENT"
 
 section "Token never in a host process's arguments"
 # Samples every host process's argument list while up.sh mints a token, starts the

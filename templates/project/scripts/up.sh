@@ -182,6 +182,13 @@ check_clone() {
   branch="$(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD)"
   [ "$branch" = "main" ] || die "host clone is on '$branch', expected main"
   [ -z "$(git -C "$REPO_DIR" status --porcelain)" ] || die "host clone has local changes"
+  # The container bind-mounts these whole, so ignored files in them load too (a
+  # host session's .claude/settings.local.json would be project settings there).
+  # Finder's .DS_Store is harmless and not counted.
+  local ignored
+  ignored="$(git -C "$REPO_DIR" status --porcelain --ignored -- .factory .claude .github .devcontainer CLAUDE.md \
+    | sed -n 's/^!! //p' | grep -v '\(^\|/\)\.DS_Store$' || true)"
+  [ -z "$ignored" ] || die "host clone has ignored files in folders mounted into the container: $(echo $ignored). Move them out of the clone or delete them"
   git -C "$REPO_DIR" fetch -q origin main || die "git fetch failed"
   local ahead behind
   read -r ahead behind < <(git -C "$REPO_DIR" rev-list --left-right --count HEAD...origin/main) \
