@@ -45,6 +45,7 @@ base: <full sha or ->
 base branch: <the branch the task branches from and its pull request targets, or ->
 branch: <name or ->
 pull request: <url or ->
+pull request draft: yes | no   (yes while questions to the owner are open, step 6.2)
 measurement worktrees: <absolute paths or ->
 reviewed: <short sha or ->
 round: <reviews started, 0 before the first>
@@ -62,7 +63,7 @@ decisions:
 
 ## 0. Resume
 
-If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree and whether it runs unattended, and a `--worktree` or `--unattended` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, `unattended: no`, `repository review: -`, `repository review runs: 0/0`, `base updates: 0/0` and `update from: -`, and its `base branch` is found the way step 3 finds it.
+If `$ARGUMENTS` is a path to an existing plan file, read it; `State` decides whether the task has a worktree and whether it runs unattended, and a `--worktree` or `--unattended` given with the plan file is ignored. A plan file from before these fields has `worktree: -`, `unattended: no`, `repository review: -`, `repository review runs: 0/0`, `base updates: 0/0`, `update from: -` and `pull request draft: no`, and its `base branch` is found the way step 3 finds it.
 
 - At `phase: done`, `repository review`, `base update` or `stopped`, when `pull request` is set, first check the pull request as step 7.1 does. If it is merged, stay where you are and go to step 7, without the checks below. If not, at `done` tell the owner it is still open, and resume as below. At `done` and `repository review`, run the base check of step 6.4 after the checks below and before you continue; at `stopped`, first restore the phase it names, then do the same; `base update` resumes as step 6.4 says.
 - If `worktree` is set: when the current directory is in `repository`, check that `worktree` is in `git worktree list` (if not, tell the owner and stop) and switch into it with the `EnterWorktree` tool (`path`); when the current directory is in `worktree`, stay. Anywhere else, tell the owner and stop.
@@ -177,7 +178,7 @@ The reviewer may withdraw a finding after a `disagree`; a finding the owner clos
 
 Before the first push, run the base check of step 6.4.
 
-Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), and record it in `pull request`, with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Unattended, it starts with a section, titled in the repository's language as "Decided without you", that lists every `auto` decision, so the owner's review starts there. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
+Push the task branch: `git push -u origin <branch>`, and again after every later fix. Never push the default branch, never force-push. Open the pull request without asking (owner decision, 2026-11-20), and record it in `pull request` (with `pull request draft: no`: it opens ready), with the tool the repository uses and against `base branch`. Its description is in the repository's language: goal, criteria and how they are proven, assumptions, and anything the owner checks by hand. Unattended, it starts with a section, titled in the repository's language as "Decided without you", that lists every `auto` decision, so the owner's review starts there. Follow the repository's PR template if it has one. Never merge: merging is the owner's.
 
 ### 6.2 The repository's own review
 
@@ -186,6 +187,7 @@ If `repository review` is `-`, go to step 6.3. Otherwise set `phase: repository 
 - **Fixes** go through the implementer, never you, even where the repository's process says the author fixes: one run per review round with the task `fix` and all of that round's findings to fix, as `PRR<round>-<n>`, the follow-up notes the process asks to record in the repository, and both languages. Count each run, including one for a failed check, in the second number of `repository review runs`. Then run the checks of step 4 and push. When a fix changes what the pull request claims or measured, update its description.
 - **Limit:** these runs count in `repository review runs`, not in `implementer runs`. The number of reviews is the repository process's own limit, or 2 if it names none. Per round, at most one more implementer run for a failed check (`C<n>`); if the checks still fail, stop and give the owner the open findings and the link to the pull request. When the last review is done, follow the process's own ending (such as: fix the cheap findings, record the rest as follow-ups) and stop only for what it leaves to the owner.
 - **Questions to the owner:** where the process asks the owner, an attended run asks once per round, before that round's fix run, and records the answers in `decisions`. Unattended, do not ask in the session: first make every fix and review the process allows, then collect its questions. Where the process names a fallback that needs no answer (such as recording a long measurement as a follow-up instead of running it), take it as `auto` and add it to the "Decided without you" section. Set `phase: stopped` with `stopped` as `repository review: <the remaining questions>`. Add them with your recommendation to the pull request description, under a section titled in the repository's language as "Open questions", give the owner the report of step 6.3 with the questions first, and end. These are the decisions the repository keeps for its owner, and the pull request is already open. On resume, the answers go into `decisions`; the fixes they call for are one implementer run, counted in `repository review runs`, and get one more review if the review limit allows.
+- **Draft while questions are open:** before you ask the owner (attended) or stop (unattended), convert the pull request to draft with the repository's tool (on GitHub, `gh pr ready <pull request> --undo`) and set `pull request draft: yes`, so it cannot be merged with a question unanswered. Say so where you ask, in the report, and in the "Open questions" section. Once the answers' fixes are pushed and the last review round leaves nothing to the owner, mark it ready (`gh pr ready <pull request>`) and set `pull request draft: no` before step 6.3. If questions remain, it stays a draft.
 - Where the repository's process says to push only what the owner asked for, the owner's decision (2026-11-12) that the task branch is pushed without asking applies.
 
 ### 6.3 Ready for the owner
@@ -195,7 +197,7 @@ Unless the task stopped in step 6.2, first run the base check of step 6.4, then 
 1. Criterion → proof (test name, or the manual check to run).
 2. The reviewer's "Where to look".
 3. The implementer's choices and uncertainties, and the non-blocking findings (the repository review's too), one line each.
-4. The link to the pull request.
+4. The link to the pull request, and whether it is a draft (step 6.2).
 5. Every worktree the task made (from `git worktree list`: the task's own, `~/.assist/<repo>/worktrees/<slug>`, and its measurement worktrees, `<slug>-<version>` beside it), and that once the pull request is merged, telling you so in this session, or running `/assist:task` with the plan file in a new session started in the main checkout, cleans them up with step 7.
 6. Whether the base branch moved, and what step 6.4 did about it, in one line.
 
@@ -233,7 +235,7 @@ On resume at `phase: base update`: if `git status` shows a merge in progress, gi
 
 Run this when the owner tells you the pull request is merged, or on resume when step 0 finds it merged. Remove nothing until the merge is verified. Something already removed (by an interrupted clean-up or by the owner) is skipped, not an error.
 
-1. Check `pull request` with the tool the repository uses (on GitHub, `gh pr view <pull request> --json state,headRefOid`; a plan file without the field uses `<branch>`). It must be merged, and the local `branch`, if it still exists, must be its head or an ancestor of it (on GitHub: `git fetch origin <headRefOid>`, then `git merge-base --is-ancestor <branch> <headRefOid>`; branches are shared by all worktrees). Otherwise tell the owner what you found and stop: nothing is removed.
+1. Check `pull request` with the tool the repository uses (on GitHub, `gh pr view <pull request> --json state,headRefOid`; a plan file without the field uses `<branch>`). It must be merged (whether or not it was ever a draft), and the local `branch`, if it still exists, must be its head or an ancestor of it (on GitHub: `git fetch origin <headRefOid>`, then `git merge-base --is-ancestor <branch> <headRefOid>`; branches are shared by all worktrees). Otherwise tell the owner what you found and stop: nothing is removed.
 2. Get the session to `repository`. If the current directory is already in it, go on. If it is in `worktree`, use the `ExitWorktree` tool with `keep` (it cannot remove a worktree entered by `path`); if that reports no active worktree session, the session started in the worktree and cannot leave it: tell the owner to run `/assist:task` with the plan file in a new session started in the main checkout, and stop.
    Without a task worktree, if `branch` is checked out in the owner's checkout and `git status --porcelain` is empty, `git switch <base branch>`; with files in the way, tell the owner which and stop; with another branch checked out, leave it.
 3. From the main checkout, `git worktree remove <path>` for the task worktree and for each path in `measurement worktrees`, and only those: a path that only looks like `<slug>-<version>` may be another task's. It deletes their ignored files too, such as the copied `.env`, and refuses a worktree with untracked or changed files: never add `--force`; tell the owner which worktree it refused and leave it.
